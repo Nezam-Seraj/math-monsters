@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1a2e">
+<link rel="manifest" href="/manifest.json">
+<title>Math Monsters</title>
+<style>
+/* ═══════════════════════════════════════════
+   MATH MONSTERS — Core Styles
+   ═══════════════════════════════════════════ */
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg: #1a1a2e; --card: #16213e; --accent: #e94560; --gold: #f5c518;
+  --green: #4ecca3; --blue: #4d9de0; --purple: #a855f7; --text: #f0f0f0;
+  --text-dim: #a0a0b0; --radius: 18px; --shadow: 0 4px 24px rgba(0,0,0,0.3);
+}
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: var(--bg); color: var(--text); min-height: 100dvh;
+  display: flex; justify-content: center; align-items: center;
+  overflow-x: hidden; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.app { width: 100%; max-width: 480px; min-height: 100dvh; position: relative; overflow: hidden; }
+.screen { display:none; flex-direction:column; align-items:center; padding:24px 20px; min-height:100dvh; }
+.screen.active { display:flex; }
+.island-title { font-size:2rem; font-weight:800; text-align:center; margin:16px 0 8px;
+  background: linear-gradient(135deg, var(--accent), var(--purple));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.island-subtitle { color:var(--text-dim); font-size:0.9rem; margin-bottom:24px; text-align:center; }
+.monster-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; width:100%; max-width:360px; }
+.monster-card { background:var(--card); border-radius:var(--radius); padding:16px 8px 12px;
+  display:flex; flex-direction:column; align-items:center; cursor:pointer;
+  transition:transform 0.2s, box-shadow 0.2s; position:relative; box-shadow:var(--shadow); }
+.monster-card:active { transform:scale(0.95); }
+.monster-card.locked { opacity:0.35; filter:grayscale(1) blur(1px); cursor:not-allowed; }
+.monster-card.locked:active { transform:none; }
+.monster-avatar { width:72px; height:72px; border-radius:50%; display:flex; align-items:center;
+  justify-content:center; font-size:2.5rem; margin-bottom:8px; position:relative; }
+.monster-name { font-size:0.7rem; font-weight:700; text-align:center; color:var(--text-dim); }
+.stars-row { display:flex; gap:2px; margin-top:6px; }
+.star { font-size:0.9rem; opacity:0.2; }
+.star.earned { opacity:1; }
+
+/* Game */
+.game-header { display:flex; align-items:center; width:100%; gap:12px; margin-bottom:24px; }
+.back-btn { background:var(--card); border:none; color:var(--text); font-size:1.5rem;
+  width:44px; height:44px; border-radius:50%; cursor:pointer; display:flex;
+  align-items:center; justify-content:center; }
+.progress-bar { flex:1; height:10px; background:var(--card); border-radius:5px; overflow:hidden; }
+.progress-fill { height:100%; background:var(--green); border-radius:5px; transition:width 0.3s; }
+.progress-text { font-size:0.8rem; color:var(--text-dim); min-width:40px; text-align:right; }
+.game-monster { font-size:6rem; margin:8px 0 16px; animation: bounce 1s infinite; }
+.game-monster.happy { animation: happyDance 0.6s ease; }
+.game-monster.sad { animation: sadShake 0.6s ease; }
+@keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)} }
+@keyframes happyDance { 0%{transform:scale(1)} 30%{transform:scale(1.3) rotate(-10deg)}
+  60%{transform:scale(1.1) rotate(10deg)} 100%{transform:scale(1) rotate(0)} }
+@keyframes sadShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)}
+  75%{transform:translateX(8px)} }
+.question-text { font-size:1.2rem; font-weight:600; text-align:center; margin-bottom:12px; color:var(--text-dim); }
+.objects-area { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:12px 0 20px; min-height:60px; }
+.object { font-size:2rem; animation:popIn 0.3s ease; }
+@keyframes popIn { 0%{transform:scale(0) rotate(-30deg); opacity:0} 100%{transform:scale(1) rotate(0); opacity:1} }
+.choices { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; width:100%; max-width:320px; }
+.choice-btn { background:var(--card); border:3px solid transparent; color:var(--text);
+  font-size:1.5rem; font-weight:700; padding:16px; border-radius:var(--radius);
+  cursor:pointer; transition:all 0.15s; }
+.choice-btn:active { transform:scale(0.93); }
+.choice-btn.correct { border-color:var(--green); background:rgba(78,204,163,0.15); animation:pulse 0.4s ease; }
+.choice-btn.wrong { border-color:var(--accent); background:rgba(233,69,96,0.15); }
+@keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+.feedback { font-size:1.2rem; font-weight:700; text-align:center; min-height:32px; margin:8px 0; }
+
+/* Visual questions */
+.shape-canvas { border:2px solid var(--text-dim); border-radius:12px; margin:8px 0; }
+.clock-face { position:relative; width:160px; height:160px; border:3px solid var(--text);
+  border-radius:50%; margin:12px auto; background:var(--card); }
+.clock-center { position:absolute; width:10px; height:10px; background:var(--accent);
+  border-radius:50%; top:50%; left:50%; transform:translate(-50%,-50%); z-index:3; }
+.clock-hand { position:absolute; bottom:50%; left:50%; transform-origin:bottom center;
+  background:var(--text); border-radius:2px; }
+.clock-hand.hour { width:4px; height:35%; z-index:1; }
+.clock-hand.minute { width:2px; height:45%; z-index:2; }
+.fraction-shape { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin:12px 0; }
+.pattern-row { display:flex; gap:8px; align-items:center; justify-content:center; margin:12px 0; }
+.pattern-item { font-size:1.8rem; width:48px; height:48px; display:flex; align-items:center;
+  justify-content:center; background:var(--card); border-radius:12px; }
+.pattern-gap { font-size:1.8rem; width:48px; height:48px; display:flex; align-items:center;
+  justify-content:center; border:2px dashed var(--text-dim); border-radius:12px; animation:blink 1s infinite; }
+@keyframes blink { 0%,100%{border-color:var(--text-dim)} 50%{border-color:var(--accent)} }
+
+/* Results */
+.results-monster { font-size:5rem; margin:8px 0; }
+.results-title { font-size:1.6rem; font-weight:800; margin:12px 0 4px; }
+.results-subtitle { color:var(--text-dim); font-size:0.9rem; margin-bottom:24px; }
+.big-stars { display:flex; gap:8px; margin-bottom:32px; }
+.big-star { font-size:2.5rem; opacity:0.15; }
+.big-star.earned { opacity:1; animation:popIn 0.5s ease; }
+.action-btn { background:var(--green); color:#000; border:none; font-size:1rem; font-weight:700;
+  padding:14px 32px; border-radius:50px; cursor:pointer; margin:6px 0; width:100%;
+  max-width:280px; transition:transform 0.15s; }
+.action-btn:active { transform:scale(0.96); }
+.action-btn.secondary { background:var(--card); color:var(--text); }
+.diff-selector { display:flex; gap:8px; margin-bottom:20px; }
+.diff-btn { background:var(--card); border:2px solid transparent; color:var(--text);
+  padding:6px 16px; border-radius:50px; font-size:0.8rem; cursor:pointer; font-weight:600; }
+.diff-btn.active { border-color:var(--green); background:rgba(78,204,163,0.15); }
+
+/* Collection */
+.collection-grid { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; max-width:360px; }
+.collection-card { background:var(--card); border-radius:var(--radius); padding:12px;
+  width:100px; text-align:center; box-shadow:var(--shadow); }
+.collection-card .monster-avatar { margin:0 auto 6px; width:56px; height:56px; font-size:2rem; }
+.collection-card.locked .monster-avatar { opacity:0.3; filter:grayscale(1); }
+.top-bar { display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:8px; }
+.star-count { display:flex; align-items:center; gap:4px; font-weight:700; color:var(--gold); }
+.nav-btn { background:var(--card); border:none; color:var(--text); font-size:1.2rem;
+  padding:8px 16px; border-radius:50px; cursor:pointer; font-weight:600; }
+
+/* Error overlay */
+.error-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.9); display:flex;
+  align-items:center; justify-content:center; z-index:9999; }
+.error-dialog { background:var(--card); border-radius:24px; padding:32px; text-align:center;
+  max-width:320px; width:90%; }
+.error-dialog h2 { margin-bottom:12px; }
+.error-dialog button { margin-top:16px; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+
+<script>
+// ═══════════════════════════════════════════
+//  MATH MONSTERS — Full Game Engine
+// ═══════════════════════════════════════════
+
+// ── Error Boundary ──────────────────────
+window.addEventListener('error', (e) => {
+  document.getElementById('app').innerHTML = `<div class="error-overlay"><div class="error-dialog">
+    <h2>😵 Oops!</h2><p>Something went wrong. Let's go back!</p>
+    <button class="action-btn" onclick="state.screen='island';render()">🏠 Go Home</button>
+  </div></div>`;
+});
+
+// ── Sound Engine (Web Audio API) ────────
+const Sound = { ctx:null, init(){ if(!this.ctx) this.ctx=new(window.AudioContext||window.webkitAudioContext)(); },
+  play(freq,type,dur,vol=0.1){
+    try{ this.init(); const o=this.ctx.createOscillator(),g=this.ctx.createGain();
+    o.type=type; o.frequency.value=freq; g.gain.value=vol;
+    g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime+dur);
+    }catch(e){}
+  },
+  correct(){ this.play(523,'sine',0.15); setTimeout(()=>this.play(659,'sine',0.15),150); setTimeout(()=>this.play(784,'sine',0.3),300); },
+  wrong(){ this.play(200,'square',0.3,0.05); },
+  star(){ this.play(1047,'sine',0.1); setTimeout(()=>this.play(1319,'sine',0.1),100); setTimeout(()=>this.play(1568,'sine',0.2),200); },
+};
+
+// ── MONSTERS ────────────────────────────
+const MONSTERS = [
+  { id:'countasaurus', name:'Countasaurus', emoji:'🦕', concept:'Counting 1–20',
+    color:'#4ecca3', bg:'#1a3a2e',
+    generateQuestion(diff){
+      const max = diff==='easy'?8:diff==='medium'?15:20;
+      const n = Math.floor(Math.random()*max)+2;
+      const objs = ['🍎','🫐','⭐','🌸','🐣','🍪','🎈','🧸'];
+      const obj = objs[Math.floor(Math.random()*objs.length)];
+      return { type:'count', prompt:`How many ${obj}?`, objects:Array(n).fill(obj), answer:n, choices:genChoices(n,diff) };
+    }
+  },
+  { id:'addigator', name:'Addigator', emoji:'🐊', concept:'Addition to 10',
+    color:'#4d9de0', bg:'#1a2a3e',
+    generateQuestion(diff){
+      const max = diff==='easy'?5:diff==='medium'?8:10;
+      const a = Math.floor(Math.random()*(max-1))+1;
+      const b = Math.floor(Math.random()*(max-a))+1;
+      const sum = a+b;
+      const objs = ['🍎','🫐','⭐','🐣','🍪'];
+      const obj = objs[Math.floor(Math.random()*objs.length)];
+      return { type:'count', prompt:`${a} + ${b} = ?`,
+        objects:[...Array(a).fill(obj), '➕', ...Array(b).fill(obj)], answer:sum, choices:genChoices(sum,diff) };
+    }
+  },
+  { id:'subtractopus', name:'Subtractopus', emoji:'🐙', concept:'Subtraction',
+    color:'#a855f7', bg:'#2a1a3e',
+    generateQuestion(diff){
+      const max = diff==='easy'?6:diff==='medium'?10:15;
+      const a = Math.floor(Math.random()*(max-2))+3;
+      const b = Math.floor(Math.random()*(a-1))+1;
+      const result = a-b;
+      const objs = ['🐟','🦀','🐚','🦑','🐡'];
+      const obj = objs[Math.floor(Math.random()*objs.length)];
+      return { type:'count', prompt:`${a} − ${b} = ?`,
+        objects:[...Array(a).fill(obj), '➖', ...Array(b).fill('❌')], answer:result, choices:genChoices(result,diff) };
+    }
+  },
+  { id:'shapester', name:'Shapester', emoji:'🔷', concept:'Shapes',
+    color:'#f5c518', bg:'#2a2a1a',
+    generateQuestion(diff){
+      const shapes = [
+        { name:'circle', draw:'🔵', sides:0 },
+        { name:'square', draw:'🟩', sides:4 },
+        { name:'triangle', draw:'🔺', sides:3 },
+        { name:'rectangle', draw:'📏', sides:4 },
+        { name:'diamond', draw:'💎', sides:4 },
+        { name:'star', draw:'⭐', sides:10 },
+        { name:'heart', draw:'❤️', sides:0 },
+      ];
+      const s = shapes[Math.floor(Math.random()*shapes.length)];
+      const distractors = shapes.filter(x=>x.name!==s.name).sort(()=>Math.random()-0.5).slice(0,2);
+      const choices = [s.name, ...distractors.map(x=>x.name)].sort(()=>Math.random()-0.5);
+      return { type:'shape', prompt:'What shape is this?', shape:s.draw, shapeData:s, answer:s.name, choices };
+    }
+  },
+  { id:'patternpuss', name:'Patternpuss', emoji:'🐱', concept:'Patterns',
+    color:'#e94560', bg:'#2a1a2a',
+    generateQuestion(diff){
+      const items = diff==='easy'?['🔴','🔵','🟡']:['🔴','🔵','🟡','🟢','🟣'];
+      const patternLen = diff==='easy'?3:diff==='medium'?4:5;
+      const pattern = [];
+      for(let i=0;i<patternLen;i++) pattern.push(items[Math.floor(Math.random()*items.length)]);
+      const answer = pattern[0]; // Simple: complete the repeat
+      const distractors = items.filter(x=>x!==answer).sort(()=>Math.random()-0.5).slice(0,2);
+      const choices = [answer, ...distractors].sort(()=>Math.random()-0.5);
+      return { type:'pattern', prompt:'What comes next?', pattern, answer, choices };
+    }
+  },
+  { id:'multiplybear', name:'Multiplybear', emoji:'🐻', concept:'Multiply ×2,5,10',
+    color:'#f59318', bg:'#2a201a',
+    generateQuestion(diff){
+      const factors = [2,5,10];
+      const factor = factors[Math.floor(Math.random()*factors.length)];
+      const num = diff==='easy'?Math.floor(Math.random()*4)+1:diff==='medium'?Math.floor(Math.random()*7)+1:Math.floor(Math.random()*10)+1;
+      const result = factor*num;
+      return { type:'count', prompt:`${num} × ${factor} = ?`,
+        objects:Array(num).fill(`${factor}️⃣`), answer:result, choices:genChoices(result,diff,40) };
+    }
+  },
+  { id:'fractionfox', name:'Fractionfox', emoji:'🦊', concept:'Halves & Quarters',
+    color:'#e9a845', bg:'#2a251a',
+    generateQuestion(diff){
+      const fractions = [
+        { label:'1/2', parts:2, filled:1, icon:'🍕' },
+        { label:'1/4', parts:4, filled:1, icon:'🍕' },
+        { label:'2/4', parts:4, filled:2, icon:'🧀' },
+        { label:'3/4', parts:4, filled:3, icon:'🥧' },
+      ];
+      const f = fractions[Math.floor(Math.random()*fractions.length)];
+      const others = fractions.filter(x=>x.label!==f.label);
+      const distractors = others.sort(()=>Math.random()-0.5).slice(0,2);
+      const choices = [f.label,...distractors.map(x=>x.label)].sort(()=>Math.random()-0.5);
+      return { type:'fraction', prompt:`What fraction is shown?`, fraction:f, answer:f.label, choices };
+    }
+  },
+  { id:'clockodile', name:'Clockodile', emoji:'🐊', concept:'Telling Time',
+    color:'#4ecca3', bg:'#1a2a2a',
+    generateQuestion(diff){
+      const hour = Math.floor(Math.random()*12)+1;
+      let minute, label;
+      if(diff==='easy'){
+        minute=0; label=`${hour}:00`;
+      } else if(diff==='medium'){
+        minute=30; label=`${hour}:30`;
+      } else {
+        const mins=[0,15,30,45]; minute=mins[Math.floor(Math.random()*4)];
+        label=`${hour}:${minute===0?'00':minute}`;
+      }
+      const others = [`${(hour%12)+1}:00`,`${hour}:${minute===0?'30':'00'}`];
+      return { type:'clock', prompt:'What time is it?', time:{hour,minute}, answer:label, choices:[label,...others].sort(()=>Math.random()-0.5) };
+    }
+  },
+  { id:'measureel', name:'Measur-eel', emoji:'🪱', concept:'Sizes',
+    color:'#a855f7', bg:'#1a1a2e',
+    generateQuestion(diff){
+      const items = [
+        ['🐭','🐘','🐜'],['📏','🏠','✏️'],['🐣','🦖','🐞'],['🍒','🍉','🫐'],
+        ['🚗','🚛','🏍️'],['📱','🖥️','⌚'],
+      ][Math.floor(Math.random()*6)];
+      const sorted = [...items].sort((a,b)=>a.length-b.length);
+      const qType = Math.floor(Math.random()*3);
+      if(qType===0) return { type:'compare', prompt:'Which is BIGGEST?', objects:items, answer:items[items.length-1], choices:items.sort(()=>Math.random()-0.5) };
+      if(qType===1) return { type:'compare', prompt:'Which is SMALLEST?', objects:items, answer:items[0], choices:items.sort(()=>Math.random()-0.5) };
+      return { type:'order', prompt:'Put in order: smallest → biggest', objects:items, answer:items.join(','), choices:['small,medium,big','big,medium,small','medium,small,big','small,big,medium'].sort(()=>Math.random()-0.5).slice(0,3) };
+    }
+  },
+];
+
+function genChoices(correct,diff,maxVal=20){
+  const choices=new Set([correct]);
+  const range=diff==='easy'?3:diff==='medium'?6:8;
+  while(choices.size<3){
+    const alt=correct+(Math.floor(Math.random()*range)+1)*(Math.random()>0.5?1:-1);
+    if(alt>0&&alt<=maxVal) choices.add(alt);
+    if(choices.size<3&&correct>1) choices.add(correct-Math.floor(Math.random()*3)-1);
+  }
+  return [...choices].sort(()=>Math.random()-0.5);
+}
+
+// ── State ──────────────────────────────
+const state={ screen:'island', currentMonster:null, currentDifficulty:'easy',
+  currentQuestion:0, totalQuestions:5, correctAnswers:0, question:null,
+  answered:false, stars:loadStars(), lastResult:null };
+
+function loadStars(){ try{return JSON.parse(localStorage.getItem('mathMonsters_stars')||'{}')}catch(e){return{}} }
+function saveStars(){ localStorage.setItem('mathMonsters_stars',JSON.stringify(state.stars)); }
+function getStars(id){ return state.stars[id]||0; }
+function setStars(id,earned){ const c=getStars(id); if(earned>c){ state.stars[id]=earned; saveStars(); } }
+function totalStars(){ return Object.values(state.stars).reduce((a,b)=>a+b,0); }
+
+// ── Render ─────────────────────────────
+function render(){ const app=document.getElementById('app');
+  switch(state.screen){ case'island':app.innerHTML=renderIsland();break;
+    case'game':app.innerHTML=renderGame();break; case'results':app.innerHTML=renderResults();break;
+    case'collection':app.innerHTML=renderCollection();break; } }
+
+function renderIsland(){
+  const total=totalStars(); let cards='';
+  MONSTERS.forEach((m,i)=>{
+    const stars=getStars(m.id);
+    const isLocked=i>0&&getStars(MONSTERS[i-1].id)<1;
+    m._locked=isLocked;
+    let sh=''; for(let s=0;s<3;s++) sh+=`<span class="star ${s<stars?'earned':''}">⭐</span>`;
+    cards+=`<div class="monster-card ${m._locked?'locked':''}"
+      style="${m._locked?'':'border-top:4px solid '+m.color}"
+      onclick="${m._locked?'':`startGame('${m.id}')`}">
+      <div class="monster-avatar" style="background:${m.bg}">${m.emoji}</div>
+      <div class="monster-name">${m.name}</div><div class="stars-row">${sh}</div></div>`;
+  });
+  return `<div class="screen active"><div class="top-bar">
+    <span class="star-count">⭐ ${total} / 27</span>
+    <button class="nav-btn" onclick="showCollection()">📚 Collection</button></div>
+    <div class="island-title">Math Monsters</div>
+    <div class="island-subtitle">Tap a monster to play!</div>
+    <div class="monster-grid">${cards}</div></div>`;
+}
+
+function startGame(monsterId,difficulty='easy'){
+  const monster=MONSTERS.find(m=>m.id===monsterId);
+  if(!monster||monster._locked) return;
+  state.currentMonster=monster; state.currentDifficulty=difficulty;
+  state.totalQuestions=difficulty==='easy'?5:difficulty==='medium'?8:10;
+  state.currentQuestion=0; state.correctAnswers=0; state.answered=false; state.screen='game';
+  nextQuestion(); Sound.init();
+}
+
+function nextQuestion(){
+  if(state.currentQuestion>=state.totalQuestions){
+    const pct=state.correctAnswers/state.totalQuestions;
+    let earned=0; if(pct>=1.0) earned=3; else if(pct>=0.75) earned=2; else if(pct>=0.5) earned=1;
+    setStars(state.currentMonster.id,earned);
+    state.lastResult={earned,correct:state.correctAnswers,total:state.totalQuestions};
+    state.screen='results'; render();
+    if(earned>=2) Sound.star();
+    return;
+  }
+  state.answered=false; state.question=state.currentMonster.generateQuestion(state.currentDifficulty); render();
+}
+
+function answer(choice){
+  if(state.answered) return;
+  state.answered=true; state.lastCorrect=choice===state.question.answer;
+  if(state.lastCorrect){ state.correctAnswers++; Sound.correct(); }
+  else Sound.wrong();
+  render();
+  setTimeout(()=>{ state.currentQuestion++; nextQuestion(); }, state.lastCorrect?800:1500);
+}
+
+function renderGame(){
+  const m=state.currentMonster,q=state.question,pct=(state.currentQuestion/state.totalQuestions)*100;
+  let extraHTML='',choicesHTML='';
+  const monsterAnim=state.answered?(state.lastCorrect?'happy':'sad'):'';
+
+  if(q.type==='shape'){
+    extraHTML=`<div style="font-size:5rem;margin:12px 0">${q.shape}</div>`;
+    q.choices.forEach(c=>{
+      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')">${c}</button>`;
+    });
+  } else if(q.type==='pattern'){
+    extraHTML=`<div class="pattern-row">${q.pattern.map(p=>`<span class="pattern-item">${p}</span>`).join('')}<span class="pattern-gap">?</span></div>`;
+    q.choices.forEach(c=>{
+      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')">${c}</button>`;
+    });
+  } else if(q.type==='fraction'){
+    let fracHTML='';
+    for(let i=0;i<q.fraction.parts;i++){
+      fracHTML+=`<span style="font-size:2rem;opacity:${i<q.fraction.filled?'1':'0.2'}">${q.fraction.icon}</span>`;
+    }
+    extraHTML=`<div class="fraction-shape">${fracHTML}</div>`;
+    q.choices.forEach(c=>{
+      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')">${c}</button>`;
+    });
+  } else if(q.type==='clock'){
+    const ha=(q.time.hour%12+q.time.minute/60)*30-90;
+    const ma=(q.time.minute/60)*360-90;
+    extraHTML=`<div class="clock-face">
+      ${[1,2,3,4,5,6,7,8,9,10,11,12].map((n,i)=>{
+        const a=-90+i*30, r=62;
+        return `<span style="position:absolute;left:${50+Math.cos(a*Math.PI/180)*r/80*100}%;top:${48+Math.sin(a*Math.PI/180)*r/80*100}%;transform:translate(-50%,-50%);font-size:0.7rem;color:var(--text-dim)">${n}</span>`;
+      }).join('')}
+      <div class="clock-hand hour" style="transform:rotate(${ha}deg)"></div>
+      <div class="clock-hand minute" style="transform:rotate(${ma}deg)"></div>
+      <div class="clock-center"></div></div>`;
+    q.choices.forEach(c=>{
+      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')">${c}</button>`;
+    });
+  } else if(q.type==='compare'||q.type==='order'){
+    extraHTML=`<div class="objects-area" style="gap:16px">${q.objects.map(o=>`<span style="font-size:2.5rem">${o}</span>`).join('')}</div>`;
+    q.choices.forEach(c=>{
+      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')" style="font-size:1.1rem">${c}</button>`;
+    });
+  } else {
+    // Default: counting objects
+    let objsHTML='';
+    if(q.objects) q.objects.forEach(o=>{ objsHTML+=`<span class="object">${o}</span>`; });
+    extraHTML=`<div class="objects-area">${objsHTML}</div>`;
+    q.choices.forEach(c=>{
+      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer(${c})">${c}</button>`;
+    });
+  }
+
+  let fbHTML='';
+  if(state.answered){
+    fbHTML=state.lastCorrect
+      ?'<span style="color:var(--green)">✅ Great job!</span>'
+      :`<span style="color:var(--accent)">The answer was ${q.answer}</span>`;
+  }
+
+  return `<div class="screen active">
+    <div class="game-header">
+      <button class="back-btn" onclick="state.screen='island';render()">←</button>
+      <div class="diff-selector">${['easy','medium','hard'].map(d=>
+        `<button class="diff-btn ${state.currentDifficulty===d?'active':''}" onclick="startGame('${m.id}','${d}')">${d==='easy'?'😊':d==='medium'?'😐':'😈'}</button>`
+      ).join('')}</div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <span class="progress-text">${state.currentQuestion+1}/${state.totalQuestions}</span>
+    </div>
+    <div class="game-monster ${monsterAnim}" style="background:${m.bg};border-radius:50%;width:120px;height:120px;display:flex;align-items:center;justify-content:center;">${m.emoji}</div>
+    <div class="question-text">${q.prompt}</div>
+    ${extraHTML}
+    <div class="choices">${choicesHTML}</div>
+    <div class="feedback">${fbHTML}</div>
+  </div>`;
+}
+
+function renderResults(){
+  const r=state.lastResult,m=state.currentMonster;
+  let starsHTML=''; for(let s=0;s<3;s++) starsHTML+=`<span class="big-star ${s<r.earned?'earned':''}">⭐</span>`;
+  let title=r.earned===3?'Perfect! 🎉':r.earned===2?'Great work! 👏':r.earned===1?'Good try! 💪':'Keep practicing! 🎯';
+  return `<div class="screen active">
+    <div class="results-monster" style="background:${m.bg};border-radius:50%;width:120px;height:120px;display:flex;align-items:center;justify-content:center;">${m.emoji}</div>
+    <div class="results-title">${title}</div>
+    <div class="results-subtitle">${r.correct}/${r.total} correct</div>
+    <div class="big-stars">${starsHTML}</div>
+    <button class="action-btn" onclick="startGame('${m.id}','${state.currentDifficulty}')">🔄 Try Again</button>
+    <button class="action-btn secondary" onclick="state.screen='island';render()">🏝️ Monster Island</button>
+  </div>`;
+}
+
+function renderCollection(){
+  let cards=''; MONSTERS.forEach(m=>{
+    const stars=getStars(m.id);
+    let sh=''; for(let s=0;s<3;s++) sh+=`<span class="star ${s<stars?'earned':''}">⭐</span>`;
+    cards+=`<div class="collection-card"><div class="monster-avatar" style="background:${m.bg}">${m.emoji}</div>
+      <div style="font-size:0.7rem;font-weight:700;color:var(--text-dim)">${m.name}</div>
+      <div class="stars-row">${sh}</div></div>`;
+  });
+  return `<div class="screen active">
+    <div class="top-bar"><span class="star-count">⭐ ${totalStars()} / 27</span>
+    <button class="nav-btn" onclick="state.screen='island';render()">← Back</button></div>
+    <div class="island-title">Collection</div>
+    <div class="collection-grid">${cards}</div></div>`;
+}
+
+function showCollection(){ state.screen='collection'; render(); }
+
+// ── Init ───────────────────────────────
+render();
+</script>
+</body>
+</html>
