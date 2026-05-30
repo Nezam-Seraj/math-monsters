@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'">
+<meta name="description" content="A fun math learning game for kids! Practice counting, addition, subtraction, shapes, patterns, multiplication, fractions, telling time, and more with adorable monsters.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1a1a2e">
@@ -36,6 +38,7 @@ body {
   display:flex; flex-direction:column; align-items:center; cursor:pointer;
   transition:transform 0.2s, box-shadow 0.2s; position:relative; box-shadow:var(--shadow); }
 .monster-card:active { transform:scale(0.95); }
+.monster-card:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 .monster-card.locked { opacity:0.35; filter:grayscale(1) blur(1px); cursor:not-allowed; }
 .monster-card.locked:active { transform:none; }
 .monster-avatar { width:72px; height:72px; border-radius:50%; display:flex; align-items:center;
@@ -50,6 +53,7 @@ body {
 .back-btn { background:var(--card); border:none; color:var(--text); font-size:1.5rem;
   width:44px; height:44px; border-radius:50%; cursor:pointer; display:flex;
   align-items:center; justify-content:center; }
+.back-btn:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 .progress-bar { flex:1; height:10px; background:var(--card); border-radius:5px; overflow:hidden; }
 .progress-fill { height:100%; background:var(--green); border-radius:5px; transition:width 0.3s; }
 .progress-text { font-size:0.8rem; color:var(--text-dim); min-width:40px; text-align:right; }
@@ -70,6 +74,7 @@ body {
   font-size:1.5rem; font-weight:700; padding:16px; border-radius:var(--radius);
   cursor:pointer; transition:all 0.15s; }
 .choice-btn:active { transform:scale(0.93); }
+.choice-btn:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 .choice-btn.correct { border-color:var(--green); background:rgba(78,204,163,0.15); animation:pulse 0.4s ease; }
 .choice-btn.wrong { border-color:var(--accent); background:rgba(233,69,96,0.15); }
 @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
@@ -104,10 +109,12 @@ body {
   padding:14px 32px; border-radius:50px; cursor:pointer; margin:6px 0; width:100%;
   max-width:280px; transition:transform 0.15s; }
 .action-btn:active { transform:scale(0.96); }
+.action-btn:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 .action-btn.secondary { background:var(--card); color:var(--text); }
 .diff-selector { display:flex; gap:8px; margin-bottom:20px; }
 .diff-btn { background:var(--card); border:2px solid transparent; color:var(--text);
   padding:6px 16px; border-radius:50px; font-size:0.8rem; cursor:pointer; font-weight:600; }
+.diff-btn:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 .diff-btn.active { border-color:var(--green); background:rgba(78,204,163,0.15); }
 
 /* Collection */
@@ -120,6 +127,7 @@ body {
 .star-count { display:flex; align-items:center; gap:4px; font-weight:700; color:var(--gold); }
 .nav-btn { background:var(--card); border:none; color:var(--text); font-size:1.2rem;
   padding:8px 16px; border-radius:50px; cursor:pointer; font-weight:600; }
+.nav-btn:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 
 /* Error overlay */
 .error-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.9); display:flex;
@@ -128,6 +136,15 @@ body {
   max-width:320px; width:90%; }
 .error-dialog h2 { margin-bottom:12px; }
 .error-dialog button { margin-top:16px; }
+
+/* Toast notifications */
+.toast { position:fixed; bottom:32px; left:50%; transform:translateX(-50%);
+  background:var(--accent); color:#fff; padding:12px 24px;
+  border-radius:50px; font-weight:700; z-index:10000;
+  box-shadow:var(--shadow); pointer-events:none;
+  animation:toastIn 0.3s ease, toastOut 0.3s ease 2.5s forwards; }
+@keyframes toastIn { from{opacity:0;transform:translateX(-50%) translateY(20px)} to{opacity:1;transform:translateX(-50%) translateY(0)} }
+@keyframes toastOut { from{opacity:1;transform:translateX(-50%) translateY(0)} to{opacity:0;transform:translateX(-50%) translateY(-20px)} }
 </style>
 </head>
 <body>
@@ -138,26 +155,36 @@ body {
 //  MATH MONSTERS — Full Game Engine
 // ═══════════════════════════════════════════
 
+// ── Toast ────────────────────────────────
+function showToast(message) {
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  setTimeout(function(){ toast.remove(); }, 3000);
+}
+
 // ── Error Boundary ──────────────────────
-window.addEventListener('error', (e) => {
-  document.getElementById('app').innerHTML = `<div class="error-overlay"><div class="error-dialog">
-    <h2>😵 Oops!</h2><p>Something went wrong. Let's go back!</p>
-    <button class="action-btn" onclick="state.screen='island';render()">🏠 Go Home</button>
-  </div></div>`;
+window.addEventListener('error', function(e) {
+  document.getElementById('app').innerHTML =
+    '<div class="error-overlay"><div class="error-dialog" role="dialog" aria-label="Error">' +
+    '<h2>😵 Oops!</h2><p>Something went wrong. Let\'s go back!</p>' +
+    '<button class="action-btn" data-action="navigate" data-screen="island" aria-label="Go home">🏠 Go Home</button>' +
+    '</div></div>';
 });
 
 // ── Sound Engine (Web Audio API) ────────
 const Sound = { ctx:null, init(){ if(!this.ctx) this.ctx=new(window.AudioContext||window.webkitAudioContext)(); },
-  play(freq,type,dur,vol=0.1){
+  play(freq,type,dur,vol){
     try{ this.init(); const o=this.ctx.createOscillator(),g=this.ctx.createGain();
     o.type=type; o.frequency.value=freq; g.gain.value=vol;
     g.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+dur);
     o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime+dur);
     }catch(e){}
   },
-  correct(){ this.play(523,'sine',0.15); setTimeout(()=>this.play(659,'sine',0.15),150); setTimeout(()=>this.play(784,'sine',0.3),300); },
+  correct(){ this.play(523,'sine',0.15); setTimeout(function(){this.play(659,'sine',0.15);}.bind(this),150); setTimeout(function(){this.play(784,'sine',0.3);}.bind(this),300); },
   wrong(){ this.play(200,'square',0.3,0.05); },
-  star(){ this.play(1047,'sine',0.1); setTimeout(()=>this.play(1319,'sine',0.1),100); setTimeout(()=>this.play(1568,'sine',0.2),200); },
+  star(){ this.play(1047,'sine',0.1); setTimeout(function(){this.play(1319,'sine',0.1);}.bind(this),100); setTimeout(function(){this.play(1568,'sine',0.2);}.bind(this),200); },
 };
 
 // ── MONSTERS ────────────────────────────
@@ -169,7 +196,7 @@ const MONSTERS = [
       const n = Math.floor(Math.random()*max)+2;
       const objs = ['🍎','🫐','⭐','🌸','🐣','🍪','🎈','🧸'];
       const obj = objs[Math.floor(Math.random()*objs.length)];
-      return { type:'count', prompt:`How many ${obj}?`, objects:Array(n).fill(obj), answer:n, choices:genChoices(n,diff) };
+      return { type:'count', prompt:'How many '+obj+'?', objects:Array(n).fill(obj), answer:n, choices:genChoices(n,diff) };
     }
   },
   { id:'addigator', name:'Addigator', emoji:'🐊', concept:'Addition to 10',
@@ -181,8 +208,8 @@ const MONSTERS = [
       const sum = a+b;
       const objs = ['🍎','🫐','⭐','🐣','🍪'];
       const obj = objs[Math.floor(Math.random()*objs.length)];
-      return { type:'count', prompt:`${a} + ${b} = ?`,
-        objects:[...Array(a).fill(obj), '➕', ...Array(b).fill(obj)], answer:sum, choices:genChoices(sum,diff) };
+      return { type:'count', prompt:a+' + '+b+' = ?',
+        objects:[].concat(Array(a).fill(obj),['➕'],Array(b).fill(obj)), answer:sum, choices:genChoices(sum,diff) };
     }
   },
   { id:'subtractopus', name:'Subtractopus', emoji:'🐙', concept:'Subtraction',
@@ -194,8 +221,8 @@ const MONSTERS = [
       const result = a-b;
       const objs = ['🐟','🦀','🐚','🦑','🐡'];
       const obj = objs[Math.floor(Math.random()*objs.length)];
-      return { type:'count', prompt:`${a} − ${b} = ?`,
-        objects:[...Array(a).fill(obj), '➖', ...Array(b).fill('❌')], answer:result, choices:genChoices(result,diff) };
+      return { type:'count', prompt:a+' − '+b+' = ?',
+        objects:[].concat(Array(a).fill(obj),['➖'],Array(b).fill('❌')), answer:result, choices:genChoices(result,diff) };
     }
   },
   { id:'shapester', name:'Shapester', emoji:'🔷', concept:'Shapes',
@@ -211,9 +238,9 @@ const MONSTERS = [
         { name:'heart', draw:'❤️', sides:0 },
       ];
       const s = shapes[Math.floor(Math.random()*shapes.length)];
-      const distractors = shapes.filter(x=>x.name!==s.name).sort(()=>Math.random()-0.5).slice(0,2);
-      const choices = [s.name, ...distractors.map(x=>x.name)].sort(()=>Math.random()-0.5);
-      return { type:'shape', prompt:'What shape is this?', shape:s.draw, shapeData:s, answer:s.name, choices };
+      const distractors = shapes.filter(function(x){return x.name!==s.name;}).sort(function(){return Math.random()-0.5;}).slice(0,2);
+      const choices = [s.name].concat(distractors.map(function(x){return x.name;})).sort(function(){return Math.random()-0.5;});
+      return { type:'shape', prompt:'What shape is this?', shape:s.draw, shapeData:s, answer:s.name, choices:choices };
     }
   },
   { id:'patternpuss', name:'Patternpuss', emoji:'🐱', concept:'Patterns',
@@ -224,9 +251,9 @@ const MONSTERS = [
       const pattern = [];
       for(let i=0;i<patternLen;i++) pattern.push(items[Math.floor(Math.random()*items.length)]);
       const answer = pattern[0]; // Simple: complete the repeat
-      const distractors = items.filter(x=>x!==answer).sort(()=>Math.random()-0.5).slice(0,2);
-      const choices = [answer, ...distractors].sort(()=>Math.random()-0.5);
-      return { type:'pattern', prompt:'What comes next?', pattern, answer, choices };
+      const distractors = items.filter(function(x){return x!==answer;}).sort(function(){return Math.random()-0.5;}).slice(0,2);
+      const choices = [answer].concat(distractors).sort(function(){return Math.random()-0.5;});
+      return { type:'pattern', prompt:'What comes next?', pattern:pattern, answer:answer, choices:choices };
     }
   },
   { id:'multiplybear', name:'Multiplybear', emoji:'🐻', concept:'Multiply ×2,5,10',
@@ -236,8 +263,8 @@ const MONSTERS = [
       const factor = factors[Math.floor(Math.random()*factors.length)];
       const num = diff==='easy'?Math.floor(Math.random()*4)+1:diff==='medium'?Math.floor(Math.random()*7)+1:Math.floor(Math.random()*10)+1;
       const result = factor*num;
-      return { type:'count', prompt:`${num} × ${factor} = ?`,
-        objects:Array(num).fill(`${factor}️⃣`), answer:result, choices:genChoices(result,diff,40) };
+      return { type:'count', prompt:num+' × '+factor+' = ?',
+        objects:Array(num).fill(factor+'️⃣'), answer:result, choices:genChoices(result,diff,40) };
     }
   },
   { id:'fractionfox', name:'Fractionfox', emoji:'🦊', concept:'Halves & Quarters',
@@ -250,10 +277,10 @@ const MONSTERS = [
         { label:'3/4', parts:4, filled:3, icon:'🥧' },
       ];
       const f = fractions[Math.floor(Math.random()*fractions.length)];
-      const others = fractions.filter(x=>x.label!==f.label);
-      const distractors = others.sort(()=>Math.random()-0.5).slice(0,2);
-      const choices = [f.label,...distractors.map(x=>x.label)].sort(()=>Math.random()-0.5);
-      return { type:'fraction', prompt:`What fraction is shown?`, fraction:f, answer:f.label, choices };
+      const others = fractions.filter(function(x){return x.label!==f.label;});
+      const distractors = others.sort(function(){return Math.random()-0.5;}).slice(0,2);
+      const choices = [f.label].concat(distractors.map(function(x){return x.label;})).sort(function(){return Math.random()-0.5;});
+      return { type:'fraction', prompt:'What fraction is shown?', fraction:f, answer:f.label, choices:choices };
     }
   },
   { id:'clockodile', name:'Clockodile', emoji:'🐊', concept:'Telling Time',
@@ -262,15 +289,15 @@ const MONSTERS = [
       const hour = Math.floor(Math.random()*12)+1;
       let minute, label;
       if(diff==='easy'){
-        minute=0; label=`${hour}:00`;
+        minute=0; label=hour+':00';
       } else if(diff==='medium'){
-        minute=30; label=`${hour}:30`;
+        minute=30; label=hour+':30';
       } else {
         const mins=[0,15,30,45]; minute=mins[Math.floor(Math.random()*4)];
-        label=`${hour}:${minute===0?'00':minute}`;
+        label=hour+':'+(minute===0?'00':minute);
       }
-      const others = [`${(hour%12)+1}:00`,`${hour}:${minute===0?'30':'00'}`];
-      return { type:'clock', prompt:'What time is it?', time:{hour,minute}, answer:label, choices:[label,...others].sort(()=>Math.random()-0.5) };
+      const others = [((hour%12)+1)+':00',hour+':'+(minute===0?'30':'00')];
+      return { type:'clock', prompt:'What time is it?', time:{hour:hour,minute:minute}, answer:label, choices:[label].concat(others).sort(function(){return Math.random()-0.5;}) };
     }
   },
   { id:'measureel', name:'Measur-eel', emoji:'🪱', concept:'Sizes',
@@ -280,16 +307,17 @@ const MONSTERS = [
         ['🐭','🐘','🐜'],['📏','🏠','✏️'],['🐣','🦖','🐞'],['🍒','🍉','🫐'],
         ['🚗','🚛','🏍️'],['📱','🖥️','⌚'],
       ][Math.floor(Math.random()*6)];
-      const sorted = [...items].sort((a,b)=>a.length-b.length);
+      const sorted = [].concat(items).sort(function(a,b){return a.length-b.length;});
       const qType = Math.floor(Math.random()*3);
-      if(qType===0) return { type:'compare', prompt:'Which is BIGGEST?', objects:items, answer:items[items.length-1], choices:items.sort(()=>Math.random()-0.5) };
-      if(qType===1) return { type:'compare', prompt:'Which is SMALLEST?', objects:items, answer:items[0], choices:items.sort(()=>Math.random()-0.5) };
-      return { type:'order', prompt:'Put in order: smallest → biggest', objects:items, answer:items.join(','), choices:['small,medium,big','big,medium,small','medium,small,big','small,big,medium'].sort(()=>Math.random()-0.5).slice(0,3) };
+      if(qType===0) return { type:'compare', prompt:'Which is BIGGEST?', objects:items, answer:items[items.length-1], choices:items.sort(function(){return Math.random()-0.5;}) };
+      if(qType===1) return { type:'compare', prompt:'Which is SMALLEST?', objects:items, answer:items[0], choices:items.sort(function(){return Math.random()-0.5;}) };
+      return { type:'order', prompt:'Put in order: smallest → biggest', objects:items, answer:items.join(','), choices:['small,medium,big','big,medium,small','medium,small,big','small,big,medium'].sort(function(){return Math.random()-0.5;}).slice(0,3) };
     }
   },
 ];
 
-function genChoices(correct,diff,maxVal=20){
+function genChoices(correct,diff,maxVal){
+  if(maxVal===undefined) maxVal=20;
   const choices=new Set([correct]);
   const range=diff==='easy'?3:diff==='medium'?6:8;
   while(choices.size<3){
@@ -297,7 +325,7 @@ function genChoices(correct,diff,maxVal=20){
     if(alt>0&&alt<=maxVal) choices.add(alt);
     if(choices.size<3&&correct>1) choices.add(correct-Math.floor(Math.random()*3)-1);
   }
-  return [...choices].sort(()=>Math.random()-0.5);
+  return Array.from(choices).sort(function(){return Math.random()-0.5;});
 }
 
 // ── State ──────────────────────────────
@@ -305,41 +333,85 @@ const state={ screen:'island', currentMonster:null, currentDifficulty:'easy',
   currentQuestion:0, totalQuestions:5, correctAnswers:0, question:null,
   answered:false, stars:loadStars(), lastResult:null };
 
-function loadStars(){ try{return JSON.parse(localStorage.getItem('mathMonsters_stars')||'{}')}catch(e){return{}} }
-function saveStars(){ localStorage.setItem('mathMonsters_stars',JSON.stringify(state.stars)); }
+function loadStars(){
+  try{ return JSON.parse(localStorage.getItem('mathMonsters_stars')||'{}'); }
+  catch(e){ return {}; }
+}
+function saveStars(){
+  try{ localStorage.setItem('mathMonsters_stars',JSON.stringify(state.stars)); }
+  catch(e){
+    if(e.name==='QuotaExceededError'||e.code===22){
+      showToast('⚠️ Storage full! Progress may not be saved.');
+    }
+  }
+}
 function getStars(id){ return state.stars[id]||0; }
-function setStars(id,earned){ const c=getStars(id); if(earned>c){ state.stars[id]=earned; saveStars(); } }
-function totalStars(){ return Object.values(state.stars).reduce((a,b)=>a+b,0); }
+function setStars(id,earned){
+  const c=getStars(id);
+  if(earned>c){
+    state.stars[id]=earned;
+    saveStars();
+    if(earned>0) showToast('⭐ You earned '+earned+' star'+(earned>1?'s':'')+'!');
+  }
+}
+function totalStars(){ return Object.values(state.stars).reduce(function(a,b){return a+b;},0); }
+
+// ── Focus Management ───────────────────
+function focusFirstCard(){
+  const el = document.querySelector('[data-action="startGame"]:not([aria-disabled="true"])');
+  if(el) el.focus();
+}
+function focusFirstChoice(){
+  const el = document.querySelector('[data-action="answer"]');
+  if(el) el.focus();
+}
 
 // ── Render ─────────────────────────────
-function render(){ const app=document.getElementById('app');
-  switch(state.screen){ case'island':app.innerHTML=renderIsland();break;
-    case'game':app.innerHTML=renderGame();break; case'results':app.innerHTML=renderResults();break;
-    case'collection':app.innerHTML=renderCollection();break; } }
+function render(){
+  const app=document.getElementById('app');
+  switch(state.screen){
+    case'island':app.innerHTML=renderIsland();break;
+    case'game':app.innerHTML=renderGame();break;
+    case'results':app.innerHTML=renderResults();break;
+    case'collection':app.innerHTML=renderCollection();break;
+  }
+  if(state.screen==='island'||state.screen==='collection'){
+    focusFirstCard();
+  } else if(state.screen==='game'){
+    focusFirstChoice();
+  }
+}
 
 function renderIsland(){
   const total=totalStars(); let cards='';
-  MONSTERS.forEach((m,i)=>{
+  MONSTERS.forEach(function(m,i){
     const stars=getStars(m.id);
     const isLocked=i>0&&getStars(MONSTERS[i-1].id)<1;
     m._locked=isLocked;
-    let sh=''; for(let s=0;s<3;s++) sh+=`<span class="star ${s<stars?'earned':''}">⭐</span>`;
-    cards+=`<div class="monster-card ${m._locked?'locked':''}"
-      style="${m._locked?'':'border-top:4px solid '+m.color}"
-      onclick="${m._locked?'':`startGame('${m.id}')`}">
-      <div class="monster-avatar" style="background:${m.bg}">${m.emoji}</div>
-      <div class="monster-name">${m.name}</div><div class="stars-row">${sh}</div></div>`;
+    let sh='';
+    for(let s=0;s<3;s++){
+      sh+='<span class="star '+(s<stars?'earned':'')+'" aria-label="'+(s+1)+' of 3 stars '+(s<stars?'earned':'not earned')+'">⭐</span>';
+    }
+    cards+='<div class="monster-card '+(m._locked?'locked':'')+'"'+
+      ' style="'+(m._locked?'':'border-top:4px solid '+m.color)+'"'+
+      ' data-action="startGame" data-monster-id="'+m.id+'"'+
+      ' role="button" aria-label="'+(m._locked?m.name+' (locked)':'Play '+m.name)+'"'+
+      ' tabindex="0"'+
+      (m._locked?' aria-disabled="true"':'')+'>'+
+      '<div class="monster-avatar" style="background:'+m.bg+'">'+m.emoji+'</div>'+
+      '<div class="monster-name">'+m.name+'</div><div class="stars-row">'+sh+'</div></div>';
   });
-  return `<div class="screen active"><div class="top-bar">
-    <span class="star-count">⭐ ${total} / 27</span>
-    <button class="nav-btn" onclick="showCollection()">📚 Collection</button></div>
-    <div class="island-title">Math Monsters</div>
-    <div class="island-subtitle">Tap a monster to play!</div>
-    <div class="monster-grid">${cards}</div></div>`;
+  return '<div class="screen active"><div class="top-bar">'+
+    '<span class="star-count">⭐ '+total+' / 27</span>'+
+    '<button class="nav-btn" data-action="showCollection" aria-label="View collection">📚 Collection</button></div>'+
+    '<div class="island-title">Math Monsters</div>'+
+    '<div class="island-subtitle">Tap a monster to play!</div>'+
+    '<div class="monster-grid">'+cards+'</div></div>';
 }
 
-function startGame(monsterId,difficulty='easy'){
-  const monster=MONSTERS.find(m=>m.id===monsterId);
+function startGame(monsterId,difficulty){
+  if(difficulty===undefined) difficulty='easy';
+  const monster=MONSTERS.find(function(m){return m.id===monsterId;});
   if(!monster||monster._locked) return;
   state.currentMonster=monster; state.currentDifficulty=difficulty;
   state.totalQuestions=difficulty==='easy'?5:difficulty==='medium'?8:10;
@@ -352,7 +424,7 @@ function nextQuestion(){
     const pct=state.correctAnswers/state.totalQuestions;
     let earned=0; if(pct>=1.0) earned=3; else if(pct>=0.75) earned=2; else if(pct>=0.5) earned=1;
     setStars(state.currentMonster.id,earned);
-    state.lastResult={earned,correct:state.correctAnswers,total:state.totalQuestions};
+    state.lastResult={earned:earned,correct:state.correctAnswers,total:state.totalQuestions};
     state.screen='results'; render();
     if(earned>=2) Sound.star();
     return;
@@ -362,126 +434,217 @@ function nextQuestion(){
 
 function answer(choice){
   if(state.answered) return;
-  state.answered=true; state.lastCorrect=choice===state.question.answer;
+  state.answered=true;
+  state.lastCorrect=String(choice)===String(state.question.answer);
   if(state.lastCorrect){ state.correctAnswers++; Sound.correct(); }
   else Sound.wrong();
   render();
-  setTimeout(()=>{ state.currentQuestion++; nextQuestion(); }, state.lastCorrect?800:1500);
+  setTimeout(function(){ state.currentQuestion++; nextQuestion(); }, state.lastCorrect?800:1500);
 }
 
 function renderGame(){
   const m=state.currentMonster,q=state.question,pct=(state.currentQuestion/state.totalQuestions)*100;
   let extraHTML='',choicesHTML='';
   const monsterAnim=state.answered?(state.lastCorrect?'happy':'sad'):'';
+  const monsterMood=state.answered?(state.lastCorrect?'happy':'sad'):'thinking';
+
+  function choiceButton(c,isNum){
+    var cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+    var pressed=state.answered&&c===q.answer?' aria-pressed="true"':'';
+    return '<button class="choice-btn '+cls+'" data-action="answer" data-choice="'+c+'" role="button" aria-label="Answer: '+c+'"'+pressed+' tabindex="0">'+c+'</button>';
+  }
 
   if(q.type==='shape'){
-    extraHTML=`<div style="font-size:5rem;margin:12px 0">${q.shape}</div>`;
-    q.choices.forEach(c=>{
-      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
-      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')">${c}</button>`;
-    });
+    extraHTML='<div style="font-size:5rem;margin:12px 0">'+q.shape+'</div>';
+    q.choices.forEach(function(c){ choicesHTML+=choiceButton(c); });
   } else if(q.type==='pattern'){
-    extraHTML=`<div class="pattern-row">${q.pattern.map(p=>`<span class="pattern-item">${p}</span>`).join('')}<span class="pattern-gap">?</span></div>`;
-    q.choices.forEach(c=>{
-      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
-      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')">${c}</button>`;
-    });
+    extraHTML='<div class="pattern-row">'+q.pattern.map(function(p){return '<span class="pattern-item">'+p+'</span>';}).join('')+'<span class="pattern-gap">?</span></div>';
+    q.choices.forEach(function(c){ choicesHTML+=choiceButton(c); });
   } else if(q.type==='fraction'){
-    let fracHTML='';
+    var fracHTML='';
     for(let i=0;i<q.fraction.parts;i++){
-      fracHTML+=`<span style="font-size:2rem;opacity:${i<q.fraction.filled?'1':'0.2'}">${q.fraction.icon}</span>`;
+      fracHTML+='<span style="font-size:2rem;opacity:'+(i<q.fraction.filled?'1':'0.2')+'">'+q.fraction.icon+'</span>';
     }
-    extraHTML=`<div class="fraction-shape">${fracHTML}</div>`;
-    q.choices.forEach(c=>{
-      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
-      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')">${c}</button>`;
-    });
+    extraHTML='<div class="fraction-shape">'+fracHTML+'</div>';
+    q.choices.forEach(function(c){ choicesHTML+=choiceButton(c); });
   } else if(q.type==='clock'){
-    const ha=(q.time.hour%12+q.time.minute/60)*30-90;
-    const ma=(q.time.minute/60)*360-90;
-    extraHTML=`<div class="clock-face">
-      ${[1,2,3,4,5,6,7,8,9,10,11,12].map((n,i)=>{
-        const a=-90+i*30, r=62;
-        return `<span style="position:absolute;left:${50+Math.cos(a*Math.PI/180)*r/80*100}%;top:${48+Math.sin(a*Math.PI/180)*r/80*100}%;transform:translate(-50%,-50%);font-size:0.7rem;color:var(--text-dim)">${n}</span>`;
-      }).join('')}
-      <div class="clock-hand hour" style="transform:rotate(${ha}deg)"></div>
-      <div class="clock-hand minute" style="transform:rotate(${ma}deg)"></div>
-      <div class="clock-center"></div></div>`;
-    q.choices.forEach(c=>{
-      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
-      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')">${c}</button>`;
-    });
+    var ha=(q.time.hour%12+q.time.minute/60)*30-90;
+    var ma=(q.time.minute/60)*360-90;
+    extraHTML='<div class="clock-face">'+
+      [1,2,3,4,5,6,7,8,9,10,11,12].map(function(n,i){
+        var a=-90+i*30, r=62;
+        return '<span style="position:absolute;left:'+(50+Math.cos(a*Math.PI/180)*r/80*100)+'%;top:'+(48+Math.sin(a*Math.PI/180)*r/80*100)+'%;transform:translate(-50%,-50%);font-size:0.7rem;color:var(--text-dim)">'+n+'</span>';
+      }).join('')+
+      '<div class="clock-hand hour" style="transform:rotate('+ha+'deg)"></div>'+
+      '<div class="clock-hand minute" style="transform:rotate('+ma+'deg)"></div>'+
+      '<div class="clock-center"></div></div>';
+    q.choices.forEach(function(c){ choicesHTML+=choiceButton(c); });
   } else if(q.type==='compare'||q.type==='order'){
-    extraHTML=`<div class="objects-area" style="gap:16px">${q.objects.map(o=>`<span style="font-size:2.5rem">${o}</span>`).join('')}</div>`;
-    q.choices.forEach(c=>{
-      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
-      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer('${c}')" style="font-size:1.1rem">${c}</button>`;
+    extraHTML='<div class="objects-area" style="gap:16px">'+q.objects.map(function(o){return '<span style="font-size:2.5rem">'+o+'</span>';}).join('')+'</div>';
+    q.choices.forEach(function(c){
+      var cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+      var pressed=state.answered&&c===q.answer?' aria-pressed="true"':'';
+      choicesHTML+='<button class="choice-btn '+cls+'" data-action="answer" data-choice="'+c+'" role="button" aria-label="Answer: '+c+'"'+pressed+' tabindex="0" style="font-size:1.1rem">'+c+'</button>';
     });
   } else {
     // Default: counting objects
-    let objsHTML='';
-    if(q.objects) q.objects.forEach(o=>{ objsHTML+=`<span class="object">${o}</span>`; });
-    extraHTML=`<div class="objects-area">${objsHTML}</div>`;
-    q.choices.forEach(c=>{
-      const cls=state.answered?(c===q.answer?'correct':'wrong'):'';
-      choicesHTML+=`<button class="choice-btn ${cls}" onclick="answer(${c})">${c}</button>`;
+    var objsHTML='';
+    if(q.objects) q.objects.forEach(function(o){ objsHTML+='<span class="object">'+o+'</span>'; });
+    extraHTML='<div class="objects-area">'+objsHTML+'</div>';
+    q.choices.forEach(function(c){
+      var cls=state.answered?(c===q.answer?'correct':'wrong'):'';
+      var pressed=state.answered&&c===q.answer?' aria-pressed="true"':'';
+      choicesHTML+='<button class="choice-btn '+cls+'" data-action="answer" data-choice="'+c+'" role="button" aria-label="Answer: '+c+'"'+pressed+' tabindex="0">'+c+'</button>';
     });
   }
 
-  let fbHTML='';
+  var fbHTML='';
   if(state.answered){
     fbHTML=state.lastCorrect
       ?'<span style="color:var(--green)">✅ Great job!</span>'
-      :`<span style="color:var(--accent)">The answer was ${q.answer}</span>`;
+      :'<span style="color:var(--accent)">The answer was '+q.answer+'</span>';
   }
 
-  return `<div class="screen active">
-    <div class="game-header">
-      <button class="back-btn" onclick="state.screen='island';render()">←</button>
-      <div class="diff-selector">${['easy','medium','hard'].map(d=>
-        `<button class="diff-btn ${state.currentDifficulty===d?'active':''}" onclick="startGame('${m.id}','${d}')">${d==='easy'?'😊':d==='medium'?'😐':'😈'}</button>`
-      ).join('')}</div>
-      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
-      <span class="progress-text">${state.currentQuestion+1}/${state.totalQuestions}</span>
-    </div>
-    <div class="game-monster ${monsterAnim}" style="background:${m.bg};border-radius:50%;width:120px;height:120px;display:flex;align-items:center;justify-content:center;">${m.emoji}</div>
-    <div class="question-text">${q.prompt}</div>
-    ${extraHTML}
-    <div class="choices">${choicesHTML}</div>
-    <div class="feedback">${fbHTML}</div>
-  </div>`;
+  return '<div class="screen active">'+
+    '<div class="game-header">'+
+      '<button class="back-btn" data-action="navigate" data-screen="island" aria-label="Back to island">←</button>'+
+      '<div class="diff-selector">'+['easy','medium','hard'].map(function(d){
+        return '<button class="diff-btn '+(state.currentDifficulty===d?'active':'')+'" data-action="changeDifficulty" data-difficulty="'+d+'" role="radio" aria-checked="'+(state.currentDifficulty===d?'true':'false')+'" aria-label="'+(d==='easy'?'Easy':d==='medium'?'Medium':'Hard')+' difficulty" tabindex="0">'+(d==='easy'?'😊':d==='medium'?'😐':'😈')+'</button>';
+      }).join('')+'</div>'+
+      '<div class="progress-bar" role="progressbar" aria-valuenow="'+state.currentQuestion+'" aria-valuemin="0" aria-valuemax="'+state.totalQuestions+'" aria-label="Progress: '+state.currentQuestion+' of '+state.totalQuestions+' questions"><div class="progress-fill" style="width:'+pct+'%"></div></div>'+
+      '<span class="progress-text">'+(state.currentQuestion+1)+'/'+state.totalQuestions+'</span>'+
+    '</div>'+
+    '<div class="game-monster '+monsterAnim+'" style="background:'+m.bg+';border-radius:50%;width:120px;height:120px;display:flex;align-items:center;justify-content:center;" aria-label="'+m.name+' is '+monsterMood+'">'+m.emoji+'</div>'+
+    '<div class="question-text">'+q.prompt+'</div>'+
+    extraHTML+
+    '<div class="choices">'+choicesHTML+'</div>'+
+    '<div class="feedback" role="status" aria-live="polite">'+fbHTML+'</div>'+
+  '</div>';
 }
 
 function renderResults(){
   const r=state.lastResult,m=state.currentMonster;
-  let starsHTML=''; for(let s=0;s<3;s++) starsHTML+=`<span class="big-star ${s<r.earned?'earned':''}">⭐</span>`;
+  let starsHTML='';
+  for(let s=0;s<3;s++){
+    starsHTML+='<span class="big-star '+(s<r.earned?'earned':'')+'" aria-label="'+(s+1)+' of 3 stars '+(s<r.earned?'earned':'not earned')+'">⭐</span>';
+  }
   let title=r.earned===3?'Perfect! 🎉':r.earned===2?'Great work! 👏':r.earned===1?'Good try! 💪':'Keep practicing! 🎯';
-  return `<div class="screen active">
-    <div class="results-monster" style="background:${m.bg};border-radius:50%;width:120px;height:120px;display:flex;align-items:center;justify-content:center;">${m.emoji}</div>
-    <div class="results-title">${title}</div>
-    <div class="results-subtitle">${r.correct}/${r.total} correct</div>
-    <div class="big-stars">${starsHTML}</div>
-    <button class="action-btn" onclick="startGame('${m.id}','${state.currentDifficulty}')">🔄 Try Again</button>
-    <button class="action-btn secondary" onclick="state.screen='island';render()">🏝️ Monster Island</button>
-  </div>`;
+  return '<div class="screen active">'+
+    '<div class="results-monster" style="background:'+m.bg+';border-radius:50%;width:120px;height:120px;display:flex;align-items:center;justify-content:center;" aria-label="'+m.name+'">'+m.emoji+'</div>'+
+    '<div class="results-title">'+title+'</div>'+
+    '<div class="results-subtitle">'+r.correct+'/'+r.total+' correct</div>'+
+    '<div class="big-stars">'+starsHTML+'</div>'+
+    '<button class="action-btn" data-action="startGame" data-monster-id="'+m.id+'" data-difficulty="'+state.currentDifficulty+'" aria-label="Try again">🔄 Try Again</button>'+
+    '<button class="action-btn secondary" data-action="navigate" data-screen="island" aria-label="Go to monster island">🏝️ Monster Island</button>'+
+  '</div>';
 }
 
 function renderCollection(){
-  let cards=''; MONSTERS.forEach(m=>{
+  let cards=''; MONSTERS.forEach(function(m){
     const stars=getStars(m.id);
-    let sh=''; for(let s=0;s<3;s++) sh+=`<span class="star ${s<stars?'earned':''}">⭐</span>`;
-    cards+=`<div class="collection-card"><div class="monster-avatar" style="background:${m.bg}">${m.emoji}</div>
-      <div style="font-size:0.7rem;font-weight:700;color:var(--text-dim)">${m.name}</div>
-      <div class="stars-row">${sh}</div></div>`;
+    let sh='';
+    for(let s=0;s<3;s++){
+      sh+='<span class="star '+(s<stars?'earned':'')+'" aria-label="'+(s+1)+' of 3 stars '+(s<stars?'earned':'not earned')+'">⭐</span>';
+    }
+    cards+='<div class="collection-card"><div class="monster-avatar" style="background:'+m.bg+'" aria-label="'+m.name+'">'+m.emoji+'</div>'+
+      '<div style="font-size:0.7rem;font-weight:700;color:var(--text-dim)">'+m.name+'</div>'+
+      '<div class="stars-row">'+sh+'</div></div>';
   });
-  return `<div class="screen active">
-    <div class="top-bar"><span class="star-count">⭐ ${totalStars()} / 27</span>
-    <button class="nav-btn" onclick="state.screen='island';render()">← Back</button></div>
-    <div class="island-title">Collection</div>
-    <div class="collection-grid">${cards}</div></div>`;
+  return '<div class="screen active">'+
+    '<div class="top-bar"><span class="star-count">⭐ '+totalStars()+' / 27</span>'+
+    '<button class="nav-btn" data-action="navigate" data-screen="island" aria-label="Back to island">← Back</button></div>'+
+    '<div class="island-title">Collection</div>'+
+    '<div class="collection-grid">'+cards+'</div></div>';
 }
 
 function showCollection(){ state.screen='collection'; render(); }
+
+// ── Event Delegation ────────────────────
+document.getElementById('app').addEventListener('click', function(e) {
+  const target = e.target.closest('[data-action]');
+  if (!target) return;
+  const action = target.dataset.action;
+
+  if (action === 'startGame') {
+    const monsterId = target.dataset.monsterId;
+    const difficulty = target.dataset.difficulty || 'easy';
+    const monster = MONSTERS.find(function(m){return m.id===monsterId;});
+    if (!monster || monster._locked) return;
+    startGame(monsterId, difficulty);
+  } else if (action === 'answer') {
+    answer(target.dataset.choice);
+  } else if (action === 'showCollection') {
+    showCollection();
+  } else if (action === 'navigate') {
+    state.screen = target.dataset.screen;
+    render();
+  } else if (action === 'changeDifficulty') {
+    const difficulty = target.dataset.difficulty;
+    if (state.screen === 'game' && state.currentMonster) {
+      startGame(state.currentMonster.id, difficulty);
+    }
+  }
+});
+
+// ── Keyboard Navigation ────────────────
+document.addEventListener('keydown', function(e) {
+  // Escape — back to island from game, results, or collection
+  if (e.key === 'Escape') {
+    if (state.screen === 'game' || state.screen === 'results' || state.screen === 'collection') {
+      state.screen = 'island';
+      render();
+      focusFirstCard();
+    }
+    return;
+  }
+
+  // Enter/Space on focused actionable elements
+  if (e.key === 'Enter' || e.key === ' ') {
+    const actionable = document.activeElement && document.activeElement.closest('[data-action]');
+    if (actionable) {
+      e.preventDefault();
+      actionable.click();
+      return;
+    }
+  }
+
+  // Number keys 1-3 to select answers (only when game screen, not yet answered, 3 choices)
+  if (state.screen === 'game' && !state.answered && (e.key === '1' || e.key === '2' || e.key === '3')) {
+    const choices = document.querySelectorAll('[data-action="answer"]');
+    const idx = parseInt(e.key, 10) - 1;
+    if (choices[idx]) {
+      answer(choices[idx].dataset.choice);
+      choices[idx].focus();
+    }
+    return;
+  }
+
+  // Arrow keys to navigate between difficulty radios
+  if (state.screen === 'game' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    const focused = document.activeElement;
+    if (focused && focused.dataset.action === 'changeDifficulty') {
+      e.preventDefault();
+      const diffs = document.querySelectorAll('[data-action="changeDifficulty"]');
+      const currentIdx = Array.prototype.indexOf.call(diffs, focused);
+      if (currentIdx >= 0) {
+        var nextIdx;
+        if (e.key === 'ArrowLeft') {
+          nextIdx = (currentIdx - 1 + diffs.length) % diffs.length;
+        } else {
+          nextIdx = (currentIdx + 1) % diffs.length;
+        }
+        diffs[nextIdx].focus();
+      }
+    }
+  }
+});
+
+// ── Service Worker ─────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(function() {
+    // Silently fail — app works offline-first without SW
+  });
+}
 
 // ── Init ───────────────────────────────
 render();
